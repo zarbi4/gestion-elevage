@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mon Élevage de Rongeurs</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #27ae60; --bg: #f4f6f8; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); margin: 0; padding: 15px; color: #333; }
+        .card { background: white; border-radius: 12px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        h1, h2 { color: var(--primary); margin-top: 0; }
+        label { font-weight: bold; display: block; margin-top: 10px; font-size: 0.9em; }
+        input, select, textarea { width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+        button { background: var(--accent); color: white; border: none; padding: 12px; border-radius: 8px; width: 100%; font-weight: bold; margin-top: 15px; cursor: pointer; }
+        .btn-danger { background: #e74c3c; margin-top: 5px; padding: 6px; font-size: 0.8em; }
+        .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 0.8em; font-weight: bold; }
+        .badge-low { background: #e8f8f5; color: #27ae60; }
+        .badge-med { background: #fef9e7; color: #f39c12; }
+        .badge-high { background: #fadbd8; color: #e74c3c; }
+        .rat-item { border-bottom: 1px solid #eee; padding: 12px 0; display: flex; justify-content: space-between; align-items: center; }
+    </style>
+</head>
+<body>
+
+    <h1>🐀 Mon Élevage</h1>
+
+    <div class="card">
+        <h2>Simulateur de Croisement</h2>
+        <label>Mâle (Père)</label>
+        <select id="sim-father"><option value="">-- Aucun / Inconnu --</option></select>
+        
+        <label>Femelle (Mère)</label>
+        <select id="sim-mother"><option value="">-- Aucune / Inconnue --</option></select>
+        
+        <button onclick="calculateSimulation()">Simuler la portée</button>
+        <div id="sim-result" style="margin-top: 15px;"></div>
+    </div>
+
+    <div class="card">
+        <h2>Ajouter un Rat</h2>
+        <form id="rat-form">
+            <label>Nom / Affixe</label>
+            <input type="text" id="name" required placeholder="ex: Caramel">
+            
+            <label>Sexe</label>
+            <select id="sex">
+                <option value="M">Mâle</option>
+                <option value="F">Femelle</option>
+            </select>
+            
+            <label>Père</label>
+            <select id="father"><option value="">Inconnu</option></select>
+            
+            <label>Mère</label>
+            <select id="mother"><option value="">Inconnue</option></select>
+            
+            <label>Visuel (Phénotype)</label>
+            <input type="text" id="phenotype" placeholder="ex: Agouti, Siamese...">
+            
+            <label>Porteur (Génotype)</label>
+            <input type="text" id="genotype" placeholder="ex: Porteur bleus, mink...">
+
+            <label>Notes (Caractère, santé...)</label>
+            <textarea id="notes" placeholder="Petites notes..."></textarea>
+            
+            <button type="submit">Enregistrer le rat</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>Mes Rats Registrés (<span id="rat-count">0</span>)</h2>
+        <div id="rat-list"></div>
+    </div>
+
+    <script>
+        let rats = JSON.parse(localStorage.getItem('rats_db')) || [];
+
+        function saveRats() {
+            localStorage.setItem('rats_db', JSON.stringify(rats));
+            updateSelects();
+            renderList();
+        }
+
+        function getWrightCoeff(dadId, momId) {
+            if (!dadId || !momId) return 0;
+            
+            function getAncestors(id, gen = 0) {
+                let r = rats.find(x => x.id == id);
+                if (!r) return [];
+                let list = [{ id: r.id, gen: gen }];
+                if (r.father) list = list.concat(getAncestors(r.father, gen + 1));
+                if (r.mother) list = list.concat(getAncestors(r.mother, gen + 1));
+                return list;
+            }
+
+            let dadAnc = getAncestors(dadId);
+            let momAnc = getAncestors(momId);
+            let coeff = 0;
+
+            dadAnc.forEach(d => {
+                momAnc.forEach(m => {
+                    if (d.id === m.id) {
+                        coeff += Math.pow(0.5, d.gen + m.gen + 1);
+                    }
+                });
+            });
+
+            return (coeff * 100).toFixed(2);
+        }
+
+        function calculateSimulation() {
+            let dadId = document.getElementById('sim-father').value;
+            let momId = document.getElementById('sim-mother').value;
+            let resDiv = document.getElementById('sim-result');
+
+            if (!dadId && !momId) {
+                resDiv.innerHTML = "<p style='color:red;'>Veuillez sélectionner au moins un parent.</p>";
+                return;
+            }
+
+            let f = getWrightCoeff(dadId, momId);
+            let badgeClass = f < 5 ? 'badge-low' : (f < 12.5 ? 'badge-med' : 'badge-high');
+            
+            resDiv.innerHTML = <strong>Taux de consanguinité prévisionnel :</strong> <span class="badge ${badgeClass}">${f}%</span>;
+        }
+
+        function updateSelects() {
+            let dadSel = document.getElementById('father');
+            let momSel = document.getElementById('mother');
+            let simDad = document.getElementById('sim-father');
+            let simMom = document.getElementById('sim-mother');
+
+            let dadOpts = '<option value="">Inconnu</option>';
+            let momOpts = '<option value="">Inconnue</option>';
+            let simDadOpts = '<option value="">-- Aucun / Inconnu --</option>';
+            let simMomOpts = '<option value="">-- Aucune / Inconnue --</option>';
+
+            rats.forEach(r => {
+                if (r.sex === 'M') {
+                    dadOpts += <option value="${r.id}">${r.name}</option>;
+                    simDadOpts += <option value="${r.id}">${r.name}</option>;
+                } else {
+                    momOpts += <option value="${r.id}">${r.name}</option>;
+                    simMomOpts += <option value="${r.id}">${r.name}</option>;
+                }
+            });
+
+            dadSel.innerHTML = dadOpts;
+            momSel.innerHTML = momOpts;
+            simDad.innerHTML = simDadOpts;
+            simMom.innerHTML = simMomOpts;
+        }
+
+        document.getElementById('rat-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            let newRat = {
+                id: Date.now(),
+                name: document.getElementById('name').value,
+                sex: document.getElementById('sex').value,
+                father: document.getElementById('father').value,
+                mother: document.getElementById('mother').value,
+                phenotype: document.getElementById('phenotype').value,
+                genotype: document.getElementById('genotype').value,
+                notes: document.getElementById('notes').value
+            };
+            rats.push(newRat);
+            saveRats();
+            this.reset();
+        });
+
+        function deleteRat(id) {
+            if (confirm("Voulez-vous vraiment supprimer ce rat ?")) {
+                rats = rats.filter(r => r.id != id);
+                saveRats();
+            }
+        }
+
+        function renderList() {
+            let list = document.getElementById('rat-list');
+            document.getElementById('rat-count').innerText = rats.length;
+            list.innerHTML = '';
+            
+            if (rats.length === 0) {
+                list.innerHTML = "<p style='color:#7f8c8d; text-align:center;'>Aucun rat enregistré pour le moment.</p>";
+                return;
+            }
+
+            rats.forEach(r => {
+                let f = getWrightCoeff(r.father, r.mother);
+                let badgeClass = f < 5 ? 'badge-low' : (f < 12.5 ? 'badge-med' : 'badge-high');
+                let sexSymbol = r.sex === 'M' ? '♂ Mâle' : '♀ Femelle';
+                
+                list.innerHTML += `
+                    <div class="rat-item">
+                        <div>
+                            <strong>${r.name}</strong> (${sexSymbol})<br>
+                            <small>Visuel: ${r.phenotype || '-'} | Porteur: ${r.genotype || '-'}</small><br>
+                            ${r.notes ? <small style="color:#666;">Note: ${r.notes}</small> : ''}
+                        </div>
+                        <div style="text-align: right;">
+                            <span class="badge ${badgeClass}">F: ${f}%</span><br>
+                            <button class="btn-danger" onclick="deleteRat(${r.id})">Supprimer</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        updateSelects();
+        renderList();
+    </script>
+</body>
+</html>
